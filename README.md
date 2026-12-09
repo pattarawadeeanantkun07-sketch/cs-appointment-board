@@ -61,21 +61,26 @@ Google Sheets (2 ไฟล์) → Google Apps Script (อ่านชีต ส
 
 > "ทุกคน" ในที่นี้หมายถึงหน้าเว็บเรียกสคริปต์ได้โดยไม่ต้องล็อกอิน Google แต่สคริปต์จะส่งข้อมูลให้เฉพาะคนที่ใส่รหัสถูกเท่านั้น
 
-### ขั้นที่ 3 — ใส่ลิงก์ในหน้าเว็บ
+### ขั้นที่ 3 — เอาหน้าเว็บขึ้น GitHub
 
-1. ใน GitHub เปิดไฟล์ [`config.js`](config.js) → กดรูปดินสอ ✏️ (Edit)
-2. แทนที่ `วางลิงก์-Web-app-ที่นี่` ด้วย URL ที่คัดลอกมา (ให้อยู่ในเครื่องหมาย `' '` เหมือนเดิม)
-3. ถ้าต้องการ ปรับ `DEFAULT_CAPACITY` (แต่ละสาขารับได้กี่คันต่อ 1 ช่วงเวลา) และ `BRANCH_CAPACITY` (สาขาที่รับได้ไม่เท่ากัน)
-4. กด **Commit changes**
+1. เข้า <https://github.com/new> (ล็อกอินบัญชี GitHub ของคุณ)
+2. Repository name: `cs-appointment-board` → เลือก **Public** → กด **Create repository**
+   (บัญชี GitHub ฟรีเปิดเว็บได้เฉพาะ repo แบบ Public ซึ่งไม่เป็นไร เพราะในไฟล์เว็บไม่มีข้อมูลลูกค้าหรือรหัส)
+3. ในหน้า repo ที่เพิ่งสร้าง กดลิงก์ **uploading an existing file**
+4. แตกไฟล์ `cs-appointment-board.zip` แล้วลากไฟล์ **ทั้งหมดที่อยู่ข้างใน** (index.html, app.js, style.css, config.js, README.md และโฟลเดอร์ apps-script) มาวาง → กด **Commit changes**
+5. กดเปิดไฟล์ `config.js` → กดรูปดินสอ ✏️ (Edit)
+   - แทนที่ `วางลิงก์-Web-app-ที่นี่` ด้วย URL ที่คัดลอกจากขั้นที่ 2 (ให้อยู่ในเครื่องหมาย `' '` เหมือนเดิม)
+   - ถ้าต้องการ ปรับ `DEFAULT_CAPACITY` (แต่ละสาขารับได้กี่คันต่อ 1 ช่วงเวลา) และ `BRANCH_CAPACITY` (สาขาที่รับได้ไม่เท่ากัน)
+   - กด **Commit changes**
 
 ### ขั้นที่ 4 — เปิด GitHub Pages
 
-1. ถ้า repo ยังเป็น Private: **Settings → General** เลื่อนลงล่างสุด **Danger Zone → Change visibility → Make public**
-   (บัญชี GitHub ฟรีเปิด Pages ได้เฉพาะ repo สาธารณะ ซึ่งไม่เป็นไร เพราะใน repo ไม่มีข้อมูลลูกค้าหรือรหัส)
-2. ไปที่ **Settings → Pages**
-3. ที่ **Source** เลือก **Deploy from a branch** → Branch: **main** โฟลเดอร์ **/ (root)** → **Save**
-4. รอ 1–2 นาที จะได้ลิงก์ เช่น `https://<ชื่อผู้ใช้>.github.io/cs-appointment-board/`
-5. ส่งลิงก์ + รหัสเข้าดูให้แอดมิน เปิดครั้งแรกจะถามรหัสครั้งเดียว
+1. ในหน้า repo ไปที่ **Settings → Pages** (เมนูด้านซ้าย)
+2. ที่ **Source** เลือก **Deploy from a branch** → Branch: **main** โฟลเดอร์ **/ (root)** → **Save**
+3. รอ 1–2 นาที แล้วรีเฟรชหน้า Settings → Pages จะเห็นลิงก์เว็บ เช่น
+   `https://<ชื่อผู้ใช้ GitHub>.github.io/cs-appointment-board/`
+4. เปิดลิงก์ ใส่รหัสเข้าดู ควรเห็นตารางนัดของวันนี้
+5. ส่งลิงก์ + รหัสให้แอดมิน เปิดครั้งแรกจะถามรหัสครั้งเดียว เครื่องนั้นจะจำไว้
 
 ---
 
