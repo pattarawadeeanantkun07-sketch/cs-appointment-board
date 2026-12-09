@@ -261,13 +261,65 @@
           '<td>' + esc(it.m || '-') + '<div class="sm">' + esc([it.vin, it.pl].filter(Boolean).join(' · ')) + '</div></td>' +
           '<td>' + esc(it.it || '-') + (it.mi ? '<div class="sm">ไมล์ ' + esc(it.mi) + '</div>' : '') + '</td>' +
           '<td class="nt">' + esc(it.nt || '') + '</td>' +
-          '<td><div class="acts">' + btn(DONE, '✓ มาแล้ว', 'a-done') + btn(NOSHOW, '✗ ไม่มา', 'a-noshow') + btn(MOVED, '↻ เลื่อนนัด', 'a-moved') + '</div>' +
+          '<td><div class="acts"><button class="a-script" data-script="' + esc(it.ref) + '">📜 สคริปต์</button>' + btn(DONE, '✓ มาแล้ว', 'a-done') + btn(NOSHOW, '✗ ไม่มา', 'a-noshow') + btn(MOVED, '↻ เลื่อนนัด', 'a-moved') + '</div>' +
           '<div class="sm">' + esc(it.s || 'นัดแล้ว') + '</div></td></tr>';
       }).join('');
       return '<div class="branchbox"><h3><span>' + esc(br) + '</span><small>' + esc(brandName(list[0].b)) + ' · ' + list.length + ' นัด</small></h3>' +
         '<table class="call"><thead><tr><th>เวลา</th><th>ชื่อ - นามสกุล</th><th>เบอร์โทร</th><th>รุ่นรถ / ตัวถัง / ทะเบียน</th><th>รายการ</th><th>หมายเหตุ</th><th>ผลการโทร</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     }).join('');
     $('calllist').innerHTML = html;
+  }
+
+  // ---------- ป๊อปอัปสคริปต์โทรคอนเฟิร์ม ----------
+  var CALLER_STORE = 'csboard.caller';
+  var BRAND_SCRIPT = [
+    { name: 'แพนด้ามอเตอร์', color: '#24501a' },   // b = 0 Panda Motor (เขียว)
+    { name: 'สานต่อยานยนต์', color: '#8b0000' },   // b = 1 Santormotor (แดง)
+  ];
+
+  function openScript(it) {
+    var br = BRAND_SCRIPT[it.b] || BRAND_SCRIPT[0];
+    var caller = localStorage.getItem(CALLER_STORE) || '';
+    var blank = function (v) { return v ? '<b class="fill">' + esc(v) + '</b>' : '<b class="fill empty">........</b>'; };
+    var day = thDate(it.d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    var time = it.t ? it.t.replace(':', '.') + ' น.' : '';
+    var name = (it.fn || it.n || '').replace(/^คุณ\s*/, '');
+    var lines = [
+      'สวัสดีค่ะ ' + '<span id="scCaller">' + blank(caller) + '</span>' + ' ติดต่อจากฝ่ายบริการ ' + br.name + 'นะคะ',
+      'ขออนุญาตเรียนสายคุณ' + blank(name),
+      'ขออนุญาตคอนเฟิร์มนัดหมายเข้ารับบริการเช็คระยะและเปลี่ยนถ่ายน้ำมันเครื่อง ในวันที่ ' + blank(day) + ' ช่วงเวลา ' + blank(time),
+      'ลูกค้าคอนเฟิร์มเป็นช่วงวันและเวลาเดิมนะคะ',
+      'เอกสารที่จะต้องนำมาจะเป็น สมุดรับประกันการใช้งานรถ แล้วก็ คูปองที่ลงทะเบียนผ่าน LINE เพื่อใช้ยืนยันสิทธิ์ในการเข้ารับบริการ',
+      'เมื่อเดินทางถึงสาขา สามารถแจ้งพนักงานหน้าสาขาว่ามีนัดหมายไว้ได้เลยค่ะ',
+      'หากมีความประสงค์จะเปลี่ยนวันหรือเวลา สามารถโทรแจ้งล่วงหน้าได้ในเวลาทำการ 09.00-18.00 น. นะคะ',
+      'ขอบคุณที่ไว้วางใจใช้บริการ' + br.name,
+      'คิดถึงรถ คิดถึง' + br.name + 'ค่ะ',
+    ];
+    var phones = String(it.p || '').split(/\s*[\/,]\s*|\s{2,}/).filter(Boolean).map(function (ph) {
+      return '<a href="tel:' + esc(ph.replace(/[^0-9+]/g, '')) + '">📞 ' + esc(ph) + '</a>';
+    }).join(' ');
+    $('panelTitle').textContent = 'Script Confirm นัดหมาย · ' + brandName(it.b);
+    $('panelBody').innerHTML =
+      '<div class="scmeta">' + esc(it.br) + ' · ' + esc(it.m || '') + (phones ? ' · ' + phones : '') +
+      (it.nt ? '<div class="scnote">หมายเหตุ: ' + esc(it.nt) + '</div>' : '') + '</div>' +
+      '<label class="sccaller">ชื่อผู้โทร (จำไว้ในเครื่องนี้) <input id="scCallerInput" value="' + esc(caller) + '" placeholder="ชื่อของคุณ"></label>' +
+      '<div class="script" style="--brand:' + br.color + '">' +
+      '<div class="schead">Script Confirm นัดหมาย</div>' +
+      lines.map(function (l) { return '<p>' + l + '</p>'; }).join('') + '</div>' +
+      '<div class="acts scacts">' +
+      ['เข้าใช้บริการแล้ว|✓ มาแล้ว|a-done', 'ไม่มาตามนัด|✗ ไม่มา|a-noshow', 'เลื่อนนัด|↻ เลื่อนนัด|a-moved'].map(function (x) {
+        var p = x.split('|');
+        return '<button class="' + p[2] + (it.s === p[0] ? ' on' : '') + '" data-ref="' + esc(it.ref) + '" data-st="' + esc(p[0]) + '">' + p[1] + '</button>';
+      }).join('') + '</div>';
+    $('panel').classList.remove('hidden');
+    $('scCallerInput').oninput = function () {
+      var v = this.value.trim();
+      localStorage.setItem(CALLER_STORE, v);
+      $('scCaller').innerHTML = blank(v);
+    };
+    Array.prototype.forEach.call($('panelBody').querySelectorAll('.scacts button'), function (b) {
+      b.onclick = function () { $('panel').classList.add('hidden'); onCallAction(b.dataset.ref, b.dataset.st); };
+    });
   }
 
   function findItem(ref) {
@@ -473,6 +525,8 @@
   $('onlyBusy').onchange = function () { set({ onlyBusy: this.checked }); };
   $('refreshBtn').onclick = function () { load(true); };
   $('calllist').addEventListener('click', function (e) {
+    var sc = e.target.closest('button[data-script]');
+    if (sc) { var it = findItem(sc.dataset.script); if (it) openScript(it); return; }
     var b = e.target.closest('.acts button');
     if (b && !b.disabled) onCallAction(b.dataset.ref, b.dataset.st);
   });

@@ -112,3 +112,18 @@ table.call tr.moved td { background: #fffbeb; }
   .topbar .controls, .acts, #legend, .banner, #cards { display: none !important; }
   .topbar { position: static; }
 }
+
+/* ---------- ป๊อปอัปสคริปต์ ---------- */
+.acts button.a-script { background: #fffbeb; border-color: #f59e0b; color: #92400e; }
+.script { border-radius: 8px; overflow: hidden; margin-top: 12px; background: var(--brand); }
+.script .schead { background: #fff7d6; color: #dc2626; font-weight: 700; text-align: center; padding: 8px; font-size: 17px; }
+.script p { margin: 0; padding: 9px 14px; color: #fff; border-top: 1px solid rgba(255,255,255,.18); font-size: 15px; line-height: 1.6; }
+.script .fill { background: #fef08a; color: #111827; padding: 0 6px; border-radius: 4px; }
+.script .fill.empty { background: rgba(255,255,255,.25); color: #fff; }
+.scmeta { color: var(--muted); font-size: 14px; margin-top: 6px; }
+.scmeta a { color: var(--accent); font-weight: 600; text-decoration: none; margin-right: 6px; }
+.scnote { color: #b91c1c; margin-top: 4px; }
+.sccaller { display: block; margin-top: 10px; font-size: 14px; color: var(--muted); }
+.sccaller input { margin-left: 6px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.scacts { margin-top: 12px; }
+.scacts button { padding: 6px 12px; font-size: 14px; }
