@@ -67,16 +67,15 @@ function getData_() {
   if (cached && now - cached.builtAt < CACHE_SECONDS * 1000) return cached;
 
   // ให้มีแค่คำขอเดียวที่อ่านชีตใหม่ คำขออื่นใช้ข้อมูลล่าสุดที่มีไปก่อน
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(cached ? 0 : 25000)) return cached || { ok: false, error: 'busy' };
+  // (ใช้ป้ายในแคชแทนการล็อก เพื่อไม่ให้ปุ่มบันทึกต้องรอ)
+  if (cached && cache.get('bld')) return cached;
+  cache.put('bld', '1', 150);
   try {
-    const again = readCache_(cache);
-    if (again && Date.now() - again.builtAt < CACHE_SECONDS * 1000) return again;
     const data = buildData_();
     writeCache_(cache, data);
     return data;
   } finally {
-    lock.releaseLock();
+    cache.remove('bld');
   }
 }
 
@@ -233,9 +232,7 @@ function setStatus_(p) {
     newTime = t[1] + '.' + t[2] + ' น.';
   }
 
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return { ok: false, error: 'มีคนกำลังบันทึกอยู่ ลองใหม่อีกครั้ง' };
-  try {
+  {
     const sh = SpreadsheetApp.openById(src.id).getSheetByName(ref[1]);
     if (!sh) return { ok: false, error: 'ไม่พบชีต ' + ref[1] };
     const lastCol = Math.min(sh.getLastColumn(), 60);
@@ -254,10 +251,20 @@ function setStatus_(p) {
     if (newDate && cDate >= 0) sh.getRange(row, cDate + 1).setValue(newDate);
     if (newTime && cTime >= 0) sh.getRange(row, cTime + 1).setValue(newTime);
     SpreadsheetApp.flush();
-    CacheService.getScriptCache().remove('d_n'); // ให้หน้าเว็บเห็นข้อมูลใหม่ทันที
+
+    // แก้ข้อมูลในแคชทันที ให้ทุกคนเห็นผลโดยไม่ต้องรออ่านชีตใหม่
+    const cache = CacheService.getScriptCache();
+    const data = readCache_(cache);
+    if (data && data.items) {
+      data.items.forEach(function (it) {
+        if (it.ref !== p.ref) return;
+        it.s = status;
+        if (newDate) it.d = fmtDate_(newDate);
+        if (p.time) it.t = String(p.time);
+      });
+      writeCache_(cache, data);
+    }
     return { ok: true, status: status };
-  } finally {
-    lock.releaseLock();
   }
 }
 
