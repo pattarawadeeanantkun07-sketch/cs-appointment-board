@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>ตารางนัดหมาย CS</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="title">
+      <h1>ตารางนัดหมาย CS</h1>
+      <div id="status" class="status"><span class="dot"></span><span id="statusText">กำลังโหลด…</span></div>
+    </div>
+    <div class="controls">
+      <div class="seg" id="brandSeg"></div>
+      <div class="seg" id="viewSeg">
+        <button data-view="day" class="on">รายวัน</button>
+        <button data-view="week">รายสัปดาห์</button>
+      </div>
+      <div class="datenav">
+        <button id="prev" title="ก่อนหน้า">◀</button>
+        <button id="today">วันนี้</button>
+        <button id="next" title="ถัดไป">▶</button>
+        <input type="date" id="datePick">
+      </div>
+      <select id="branchSel"><option value="">ทุกสาขา</option></select>
+      <label class="chk"><input type="checkbox" id="onlyBusy" checked> เฉพาะสาขาที่มีนัด</label>
+      <button id="refreshBtn" title="ดึงข้อมูลตอนนี้">⟳</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <main>
+    <h2 id="heading"></h2>
+    <section class="cards" id="cards"></section>
+    <div class="legend">
+      <span><i class="lg free"></i>ว่าง</span>
+      <span><i class="lg some"></i>มีนัดแล้ว ยังรับได้</span>
+      <span><i class="lg full"></i>เต็ม</span>
+      <span><i class="lg over"></i>เกินจำนวนที่รับได้</span>
+      <span class="hint">กดที่ช่องเพื่อดูรายชื่อนัด</span>
+    </div>
+    <div class="tablewrap"><table id="grid"></table></div>
+  </main>
+
+  <div id="panel" class="panel hidden">
+    <div class="panelbox">
+      <div class="panelhead"><h3 id="panelTitle"></h3><button id="panelClose">✕</button></div>
+      <div id="panelBody"></div>
+    </div>
+  </div>
+
+  <div id="gate" class="panel hidden">
+    <div class="panelbox gatebox">
+      <h3>ใส่รหัสเข้าดูตารางนัด</h3>
+      <p>ขอรหัสจากหัวหน้าทีม CS (ใส่ครั้งเดียว เครื่องนี้จะจำไว้)</p>
+      <input type="password" id="gateInput" placeholder="รหัส" autocomplete="off">
+      <button id="gateBtn">เข้าดู</button>
+      <p id="gateErr" class="err"></p>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
