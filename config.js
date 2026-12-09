@@ -1,7 +1,7 @@
 // ===== ตั้งค่าหน้าเว็บ (แก้ไฟล์นี้บน GitHub ได้เลย) =====
 window.APP_CONFIG = {
   // ลิงก์ Web app ที่ได้จาก Google Apps Script (ลงท้ายด้วย /exec)
-  API_URL: 'วางลิงก์-Web-app-ที่นี่',
+  API_URL: 'https://script.google.com/macros/s/AKfycbz3uJJ373fdIbnqbmCu1FIGnm1qIXPPsvh6HPSM2yhfJ-FDKKa0i_GAW_-C_woBjwl3/exec',
 
   // หน้าเว็บดึงข้อมูลใหม่ทุกกี่วินาที
   REFRESH_SECONDS: 20,
