@@ -61,6 +61,10 @@ function testRun() {
 }
 
 function getData_() {
+  return applyRecent_(loadData_());
+}
+
+function loadData_() {
   const cache = CacheService.getScriptCache();
   const cached = readCache_(cache);
   const now = Date.now();
@@ -252,20 +256,30 @@ function setStatus_(p) {
     if (newTime && cTime >= 0) sh.getRange(row, cTime + 1).setValue(newTime);
     SpreadsheetApp.flush();
 
-    // แก้ข้อมูลในแคชทันที ให้ทุกคนเห็นผลโดยไม่ต้องรออ่านชีตใหม่
+    // จำการบันทึกล่าสุดไว้ 15 นาที แล้วแสดงทับข้อมูลที่อ่านจากชีต
+    // (กันกรณีระบบกำลังอ่านชีตชุดเก่าอยู่ตอนกดปุ่ม ทำให้ติ๊กหายเวลารีเฟรช)
     const cache = CacheService.getScriptCache();
-    const data = readCache_(cache);
-    if (data && data.items) {
-      data.items.forEach(function (it) {
-        if (it.ref !== p.ref) return;
-        it.s = status;
-        if (newDate) it.d = fmtDate_(newDate);
-        if (p.time) it.t = String(p.time);
-      });
-      writeCache_(cache, data);
-    }
+    let recent = {};
+    try { recent = JSON.parse(cache.get('recent') || '{}'); } catch (e) { recent = {}; }
+    recent[p.ref] = { s: status, d: newDate ? fmtDate_(newDate) : '', t: p.time ? String(p.time) : '', at: Date.now() };
+    cache.put('recent', JSON.stringify(recent), 900);
     return { ok: true, status: status };
   }
+}
+
+function applyRecent_(data) {
+  if (!data || !data.items) return data;
+  let recent = {};
+  try { recent = JSON.parse(CacheService.getScriptCache().get('recent') || '{}'); } catch (e) { return data; }
+  const limit = Date.now() - 15 * 60 * 1000;
+  data.items.forEach(function (it) {
+    const r = recent[it.ref];
+    if (!r || r.at < limit) return;
+    it.s = r.s;
+    if (r.d) it.d = r.d;
+    if (r.t) it.t = r.t;
+  });
+  return data;
 }
 
 function hash_(text) {
