@@ -11,6 +11,8 @@
 
   var state = loadUi();
   var data = null;
+  var dayData = null;      // รายละเอียดรายวันสำหรับหน้าโทรคอนเฟิร์ม
+  var saving = {};         // ref ที่กำลังบันทึก
   var lastFetchOk = 0;
   var fetching = false;
 
@@ -54,7 +56,7 @@
   }
   function allBranches() {
     var set = {};
-    (data ? data.items : []).forEach(function (it) {
+    (data ? data.items : []).concat(state.view === 'call' && dayData ? dayData.items : []).forEach(function (it) {
       if (state.brand === 'all' || String(it.b) === String(state.brand)) set[it.br] = it.b;
     });
     return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, 'th'); }).map(function (br) { return { br: br, b: set[br] }; });
@@ -67,7 +69,12 @@
     var outside = data.from && (state.date < data.from || state.date > data.to);
     if (outside) showBanner('ข้อมูลที่ดึงมามีเฉพาะวันที่ ' + thDate(data.from, { day: 'numeric', month: 'short' }) + ' ถึง ' + thDate(data.to, { day: 'numeric', month: 'short', year: 'numeric' }));
     else if (!DEMO) showBanner('');
-    if (state.view === 'week') renderWeek(); else renderDay();
+    var call = state.view === 'call';
+    $('gridwrap').classList.toggle('hidden', call);
+    $('legend').classList.toggle('hidden', call);
+    $('calllist').classList.toggle('hidden', !call);
+    $('onlyBusy').parentNode.classList.toggle('hidden', call);
+    if (call) renderCall(); else if (state.view === 'week') renderWeek(); else renderDay();
   }
 
   function renderControls() {
@@ -213,6 +220,124 @@
     $('grid').dataset.mode = 'week';
   }
 
+  // ---------- หน้าโทรคอนเฟิร์ม ----------
+  var MOVED = 'เลื่อนนัด', DONE = 'เข้าใช้บริการแล้ว', NOSHOW = 'ไม่มาตามนัด', WAIT = 'นัดแล้ว-รอเข้าใช้บริการ';
+
+  function renderCall() {
+    var k = state.date;
+    $('heading').textContent = 'โทรคอนเฟิร์มนัด · ' + thDate(k) + (k === todayKey() ? ' (วันนี้)' : '');
+    if (!dayData || dayData.date !== k) {
+      $('cards').innerHTML = '';
+      $('calllist').innerHTML = '<p class="empty">กำลังโหลดรายชื่อ…</p>';
+      return;
+    }
+    var items = dayData.items.filter(function (it) {
+      return (state.brand === 'all' || String(it.b) === String(state.brand)) && (!state.branch || it.br === state.branch);
+    });
+    var c = { all: items.length, wait: 0, done: 0, noshow: 0, moved: 0 };
+    items.forEach(function (it) {
+      if (it.s === DONE) c.done++; else if (it.s === NOSHOW) c.noshow++; else if (it.s === MOVED) c.moved++; else c.wait++;
+    });
+    $('cards').innerHTML = card('นัดทั้งหมด', c.all) + card('ยังไม่มีผล', c.wait) + card('เข้ารับบริการแล้ว', c.done) + card('ไม่มา', c.noshow) + card('เลื่อนนัด', c.moved);
+    if (!items.length) { $('calllist').innerHTML = '<p class="empty">ไม่มีนัดหมายในวันนี้</p>'; return; }
+
+    var groups = {};
+    items.forEach(function (it) { (groups[it.br] = groups[it.br] || []).push(it); });
+    var html = Object.keys(groups).sort(function (a, b) { return a.localeCompare(b, 'th'); }).map(function (br) {
+      var list = groups[br].sort(function (a, b) { return (a.t || '99').localeCompare(b.t || '99'); });
+      var rows = list.map(function (it) {
+        var cls = it.s === DONE ? 'done' : it.s === NOSHOW ? 'noshow' : it.s === MOVED ? 'moved' : '';
+        var busy = saving[it.ref] ? ' disabled' : '';
+        var btn = function (st, label, a) {
+          return '<button class="' + a + (it.s === st ? ' on' : '') + '" data-ref="' + esc(it.ref) + '" data-st="' + esc(st) + '"' + busy + '>' + label + '</button>';
+        };
+        var phones = String(it.p || '').split(/\s*[\/,]\s*|\s{2,}/).filter(Boolean).map(function (ph) {
+          return '<a href="tel:' + esc(ph.replace(/[^0-9+]/g, '')) + '">' + esc(ph) + '</a>';
+        }).join('<br>');
+        return '<tr class="' + cls + '">' +
+          '<td class="tm">' + esc((it.t || '–').replace(':', '.')) + ' น.</td>' +
+          '<td><b>' + esc(it.fn || it.n || '-') + '</b><div class="sm">CS: ' + esc(it.st || '-') + '</div></td>' +
+          '<td class="ph">' + (phones || '-') + '</td>' +
+          '<td>' + esc(it.m || '-') + '<div class="sm">' + esc([it.vin, it.pl].filter(Boolean).join(' · ')) + '</div></td>' +
+          '<td>' + esc(it.it || '-') + (it.mi ? '<div class="sm">ไมล์ ' + esc(it.mi) + '</div>' : '') + '</td>' +
+          '<td class="nt">' + esc(it.nt || '') + '</td>' +
+          '<td><div class="acts">' + btn(DONE, '✓ มาแล้ว', 'a-done') + btn(NOSHOW, '✗ ไม่มา', 'a-noshow') + btn(MOVED, '↻ เลื่อนนัด', 'a-moved') + '</div>' +
+          '<div class="sm">' + esc(it.s || 'นัดแล้ว') + '</div></td></tr>';
+      }).join('');
+      return '<div class="branchbox"><h3><span>' + esc(br) + '</span><small>' + esc(brandName(list[0].b)) + ' · ' + list.length + ' นัด</small></h3>' +
+        '<table class="call"><thead><tr><th>เวลา</th><th>ชื่อ - นามสกุล</th><th>เบอร์โทร</th><th>รุ่นรถ / ตัวถัง / ทะเบียน</th><th>รายการ</th><th>หมายเหตุ</th><th>ผลการโทร</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    }).join('');
+    $('calllist').innerHTML = html;
+  }
+
+  function findItem(ref) {
+    var list = dayData ? dayData.items : [];
+    for (var i = 0; i < list.length; i++) if (list[i].ref === ref) return list[i];
+    return null;
+  }
+
+  function onCallAction(ref, st) {
+    var it = findItem(ref);
+    if (!it || saving[ref]) return;
+    if (st === MOVED) { openMove(it); return; }
+    // กดปุ่มเดิมซ้ำ = ยกเลิก กลับเป็น "นัดแล้ว-รอเข้าใช้บริการ"
+    saveStatus(it, it.s === st ? WAIT : st);
+  }
+
+  function openMove(it) {
+    $('panelTitle').textContent = 'เลื่อนนัด: ' + (it.fn || it.n);
+    var opts = SLOTS.map(function (s) { return '<option value="' + s + '"' + (s === slotOf(it.t) ? ' selected' : '') + '>' + s.replace(':', '.') + ' น.</option>'; }).join('');
+    $('panelBody').innerHTML = '<div class="movebox">' +
+      '<p>นัดเดิม: ' + esc(thDate(it.d, { weekday: 'short', day: 'numeric', month: 'short' })) + ' เวลา ' + esc((it.t || '-').replace(':', '.')) + ' น. · ' + esc(it.br) + '</p>' +
+      '<label>วันที่นัดใหม่</label><input type="date" id="mvDate" value="' + it.d + '">' +
+      '<label>เวลานัดใหม่</label><select id="mvTime">' + opts + '</select>' +
+      '<p class="sm" style="color:#6b7280">ถ้ายังไม่รู้วันใหม่ ให้กด "ยังไม่ได้วันใหม่" ระบบจะเปลี่ยนแค่สถานะเป็นเลื่อนนัด</p>' +
+      '<div class="row"><button class="primary" id="mvSave">บันทึกวันใหม่</button><button id="mvOnly">ยังไม่ได้วันใหม่</button><button id="mvCancel">ยกเลิก</button></div></div>';
+    $('panel').classList.remove('hidden');
+    $('mvCancel').onclick = function () { $('panel').classList.add('hidden'); };
+    $('mvOnly').onclick = function () { $('panel').classList.add('hidden'); saveStatus(it, MOVED); };
+    $('mvSave').onclick = function () {
+      var d = $('mvDate').value, t = $('mvTime').value;
+      if (!d) return;
+      $('panel').classList.add('hidden');
+      saveStatus(it, MOVED, d, t);
+    };
+  }
+
+  function saveStatus(it, st, newDate, newTime) {
+    var before = { s: it.s, d: it.d, t: it.t };
+    saving[it.ref] = true;
+    it.s = st;
+    renderCall();
+    var done = function (ok, msg) {
+      delete saving[it.ref];
+      if (!ok) { it.s = before.s; toast(msg || 'บันทึกไม่สำเร็จ', true); }
+      else {
+        toast('บันทึกลงชีตแล้ว: ' + (it.fn || it.n) + ' → ' + st + (newDate ? ' (' + thDate(newDate, { day: 'numeric', month: 'short' }) + ' ' + newTime.replace(':', '.') + ' น.)' : ''));
+        if (newDate && newDate !== it.d) { it.d = newDate; it.t = newTime; dayData.items = dayData.items.filter(function (x) { return x !== it; }); }
+      }
+      renderCall();
+    };
+    if (DEMO) { setTimeout(function () { done(true); }, 400); return; }
+    var q = '?key=' + encodeURIComponent(localStorage.getItem(KEY_STORE) || '') + '&action=set&ref=' + encodeURIComponent(it.ref) + '&status=' + encodeURIComponent(st);
+    if (newDate) q += '&date=' + newDate + '&time=' + encodeURIComponent(newTime);
+    fetch(CFG.API_URL + q, { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { done(!!j.ok, j.error); if (j.ok) { setTimeout(function () { load(true); }, 300); } })
+      .catch(function (e) { done(false, 'บันทึกไม่สำเร็จ (' + e.message + ')'); });
+  }
+
+  var toastTimer;
+  function toast(msg, err) {
+    var el = $('toast');
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+    el.className = 'toast' + (err ? ' err' : '');
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.style.display = 'none'; }, err ? 6000 : 3000);
+  }
+
   function card(k, v) { return '<div class="card"><div class="k">' + k + '</div><div class="v">' + esc(String(v)) + '</div></div>'; }
   function brandName(i) { return data && data.brands[i] || ''; }
 
@@ -240,11 +365,17 @@
   // ---------- ดึงข้อมูล ----------
   function load(force) {
     if (fetching) return;
-    if (DEMO) { data = demoData(); lastFetchOk = Date.now(); setStatus('ok'); render(); return; }
+    if (DEMO) {
+      data = demoData(); lastFetchOk = Date.now();
+      if (state.view === 'call' && (!dayData || dayData.date !== state.date)) dayData = demoDay(state.date);
+      setStatus('ok'); render(); return;
+    }
     var key = localStorage.getItem(KEY_STORE);
     if (!key) { showGate(''); return; }
     fetching = true;
-    var url = CFG.API_URL + '?key=' + encodeURIComponent(key) + (force ? '&_=' + Date.now() : '');
+    var callDate = state.view === 'call' ? state.date : null;
+    if (callDate && Object.keys(saving).length) { fetching = false; return; }
+    var url = CFG.API_URL + '?key=' + encodeURIComponent(key) + (callDate ? '&action=day&date=' + callDate : '') + (force ? '&_=' + Date.now() : '');
     fetch(url, { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -252,7 +383,12 @@
           if (j.error === 'unauthorized') { localStorage.removeItem(KEY_STORE); showGate('รหัสไม่ถูกต้อง'); return; }
           throw new Error(j.error || 'โหลดข้อมูลไม่สำเร็จ');
         }
-        data = j; lastFetchOk = Date.now();
+        if (callDate) {
+          dayData = j;
+          if (!data) data = { ok: true, updated: j.updated, from: j.from, to: j.to, brands: j.brands, items: [] };
+          data.updated = j.updated;
+        } else data = j;
+        lastFetchOk = Date.now();
         setStatus('ok');
         render();
       })
@@ -284,7 +420,12 @@
     return { brand: s.brand != null ? s.brand : 'all', view: s.view || 'day', date: todayKey(), branch: s.branch || '', onlyBusy: s.onlyBusy !== false };
   }
   function saveUi() { localStorage.setItem(UI_STORE, JSON.stringify({ brand: state.brand, view: state.view, branch: state.branch, onlyBusy: state.onlyBusy })); }
-  function set(patch) { Object.keys(patch).forEach(function (k) { state[k] = patch[k]; }); saveUi(); render(); }
+  function set(patch) {
+    var reload = ('date' in patch && patch.date !== state.date) || ('view' in patch && patch.view !== state.view);
+    Object.keys(patch).forEach(function (k) { state[k] = patch[k]; });
+    saveUi(); render();
+    if (reload && (state.view === 'call' || ('view' in patch))) load(true);
+  }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
@@ -311,6 +452,16 @@
     return window.__demo;
   }
 
+  function demoDay(k) {
+    var items = demoData().items.filter(function (it) { return it.d === k; }).map(function (it, i) {
+      var x = {}; Object.keys(it).forEach(function (f) { x[f] = it[f]; });
+      x.fn = it.n.replace(/ (.)\.$/, ' $1xxxx'); x.p = '08x-xxx-' + (1000 + i); x.vin = 'MLHxxxxxxxx' + (100 + i); x.pl = '';
+      x.nt = i % 3 ? 'มีคูปองนมค.ฟรี' : ''; x.ref = 'demo|' + k + '|' + i;
+      return x;
+    });
+    return { ok: true, date: k, items: items };
+  }
+
   // ---------- ปุ่มต่างๆ ----------
   $('brandSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) set({ brand: b.dataset.brand, branch: '' }); });
   $('viewSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) set({ view: b.dataset.view }); });
@@ -321,6 +472,10 @@
   $('branchSel').onchange = function () { set({ branch: this.value }); };
   $('onlyBusy').onchange = function () { set({ onlyBusy: this.checked }); };
   $('refreshBtn').onclick = function () { load(true); };
+  $('calllist').addEventListener('click', function (e) {
+    var b = e.target.closest('.acts button');
+    if (b && !b.disabled) onCallAction(b.dataset.ref, b.dataset.st);
+  });
   $('grid').addEventListener('click', function (e) {
     var td = e.target.closest('td.cell');
     if (!td) return;

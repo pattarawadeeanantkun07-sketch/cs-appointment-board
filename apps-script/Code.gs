@@ -6,7 +6,8 @@
  *
  * สคริปต์นี้อ่านชีตรายเดือน (July, August, ... December, January ...) ของทั้ง 2 ไฟล์
  * หยิบเฉพาะแถวที่มี "วันที่นัด" อยู่ในช่วงวันที่กำหนด แล้วส่งออกเป็น JSON ให้หน้าเว็บ
- * ส่งออกเฉพาะข้อมูลที่จำเป็น ไม่ส่งเบอร์โทร / เลขตัวถัง และย่อนามสกุลลูกค้า
+ * - หน้าตารางนัด: ส่งเฉพาะข้อมูลที่จำเป็น ไม่มีเบอร์โทร / เลขตัวถัง และย่อนามสกุลลูกค้า
+ * - หน้าโทรคอนเฟิร์ม: ส่งรายละเอียดเต็ม (มีเบอร์โทร) ทีละวัน และบันทึกสถานะนัดหมายกลับลงชีตได้
  */
 
 // ===================== ตั้งค่า (แก้ได้) =====================
@@ -43,7 +44,10 @@ function doGet(e) {
     return json_({ ok: false, error: 'unauthorized' });
   }
   try {
-    return json_(getData_());
+    const action = e.parameter.action || 'list';
+    if (action === 'day') return json_(getDay_(e.parameter.date));
+    if (action === 'set') return json_(setStatus_(e.parameter));
+    return json_(publicView_(getData_()));
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   }
@@ -112,10 +116,16 @@ function buildData_() {
       const cModel = col('รุ่นรถ');
       const cItem = col('รายการ');
       const cStaff = col('ผู้บันทึก');
+      const cPhone = col('เบอร์โทร');
+      const cVin = col('หมายเลขตัวถัง');
+      const cPlate = col('ทะเบียน');
+      const cMile = col('เลขไมล์ปัจจุบัน');
+      const cNote = col('หมายเหตุ2') >= 0 ? col('หมายเหตุ2') : header.lastIndexOf('หมายเหตุ');
       const cBranch2 = col('สาขาเปลี่ยนถ่าย');
       const cBranch = cBranch2 >= 0 ? cBranch2 : 3; // คอลัมน์ D = สาขาที่เข้ารับบริการ
 
-      const width = Math.max(cDate, cTime, cStatus, cResult, cName, cModel, cItem, cStaff, cBranch) + 1;
+      const width = Math.max(cDate, cTime, cStatus, cResult, cName, cModel, cItem, cStaff, cBranch, cPhone, cVin, cPlate, cMile, cNote) + 1;
+      const get = function (r, c) { return c >= 0 ? clean_(r[c]) : ''; };
       const values = sh.getRange(2, 1, lastRow - 1, width).getValues();
       let n = 0;
 
@@ -144,6 +154,14 @@ function buildData_() {
           m: cModel >= 0 ? clean_(r[cModel]).slice(0, 40) : '',
           it: cItem >= 0 ? clean_(r[cItem]).slice(0, 60) : '',
           st: cStaff >= 0 ? clean_(r[cStaff]) : '',
+          // รายละเอียดด้านล่างส่งเฉพาะหน้าโทรคอนเฟิร์ม (ต้องมีรหัส)
+          fn: fullName,
+          p: get(r, cPhone),
+          vin: get(r, cVin),
+          pl: get(r, cPlate),
+          mi: get(r, cMile).replace(/^0$/, ''),
+          nt: get(r, cNote).slice(0, 200),
+          ref: [bIdx, name, i + 2, hash_(fullName)].join('|'),
         });
         n++;
       }
@@ -163,6 +181,89 @@ function buildData_() {
     sources: sources,
     items: items,
   };
+}
+
+// สถานะที่ปุ่มในหน้าโทรคอนเฟิร์มเขียนลงชีตได้
+const ALLOWED_STATUS = ['นัดแล้ว-รอเข้าใช้บริการ', 'เข้าใช้บริการแล้ว', 'ไม่มาตามนัด', 'เลื่อนนัด'];
+const PRIVATE_FIELDS = ['fn', 'p', 'vin', 'pl', 'mi', 'nt', 'ref'];
+
+/** ข้อมูลสำหรับหน้าตารางนัด: ตัดเบอร์โทรและข้อมูลส่วนตัวออก */
+function publicView_(data) {
+  if (!data || !data.items) return data;
+  const out = {};
+  Object.keys(data).forEach(function (k) { out[k] = data[k]; });
+  out.items = data.items.map(function (it) {
+    const x = {};
+    Object.keys(it).forEach(function (k) { if (PRIVATE_FIELDS.indexOf(k) < 0) x[k] = it[k]; });
+    return x;
+  });
+  return out;
+}
+
+/** รายละเอียดนัดของวันเดียว สำหรับโทรคอนเฟิร์ม */
+function getDay_(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return { ok: false, error: 'วันที่ไม่ถูกต้อง' };
+  const data = getData_();
+  if (!data.ok) return data;
+  return {
+    ok: true, updated: data.updated, from: data.from, to: data.to, brands: data.brands, date: date,
+    items: data.items.filter(function (it) { return it.d === date; }),
+  };
+}
+
+/** บันทึกผลการโทรลงคอลัมน์ "สถานะนัดหมาย" (และวันที่/เวลานัดใหม่ ถ้าเลื่อนนัด) */
+function setStatus_(p) {
+  const status = p.status || '';
+  if (ALLOWED_STATUS.indexOf(status) < 0) return { ok: false, error: 'สถานะไม่ถูกต้อง' };
+  const ref = String(p.ref || '').split('|');
+  if (ref.length !== 4) return { ok: false, error: 'ข้อมูลอ้างอิงไม่ถูกต้อง' };
+  const src = SOURCES[+ref[0]];
+  const row = +ref[2];
+  if (!src || !(row >= 2)) return { ok: false, error: 'ข้อมูลอ้างอิงไม่ถูกต้อง' };
+
+  let newDate = null, newTime = '';
+  if (p.date) {
+    const m = String(p.date).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return { ok: false, error: 'วันที่นัดใหม่ไม่ถูกต้อง' };
+    newDate = new Date(+m[1], +m[2] - 1, +m[3]);
+  }
+  if (p.time) {
+    const t = String(p.time).match(/^(\d{2}):(\d{2})$/);
+    if (!t) return { ok: false, error: 'เวลานัดใหม่ไม่ถูกต้อง' };
+    newTime = t[1] + '.' + t[2] + ' น.';
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'มีคนกำลังบันทึกอยู่ ลองใหม่อีกครั้ง' };
+  try {
+    const sh = SpreadsheetApp.openById(src.id).getSheetByName(ref[1]);
+    if (!sh) return { ok: false, error: 'ไม่พบชีต ' + ref[1] };
+    const lastCol = Math.min(sh.getLastColumn(), 60);
+    const header = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(function (h) { return String(h).replace(/\s+/g, ''); });
+    const cName = header.indexOf('ชื่อ-นามสกุล');
+    const cStatus = header.indexOf('สถานะนัดหมาย');
+    const cDate = header.indexOf('วันที่นัด');
+    const cTime = header.indexOf('เวลานัดหมาย');
+    if (cName < 0 || cStatus < 0) return { ok: false, error: 'ไม่พบคอลัมน์ในชีต' };
+
+    // กันเขียนผิดแถว: ชื่อในแถวต้องยังตรงกับตอนที่โหลดหน้า
+    const current = clean_(sh.getRange(row, cName + 1).getValue());
+    if (hash_(current) !== ref[3]) return { ok: false, error: 'แถวนี้ในชีตถูกแก้หรือย้ายไปแล้ว กรุณากดรีเฟรชแล้วลองใหม่' };
+
+    sh.getRange(row, cStatus + 1).setValue(status);
+    if (newDate && cDate >= 0) sh.getRange(row, cDate + 1).setValue(newDate);
+    if (newTime && cTime >= 0) sh.getRange(row, cTime + 1).setValue(newTime);
+    SpreadsheetApp.flush();
+    CacheService.getScriptCache().remove('d_n'); // ให้หน้าเว็บเห็นข้อมูลใหม่ทันที
+    return { ok: true, status: status };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function hash_(text) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(text || ''), Utilities.Charset.UTF_8);
+  return bytes.slice(0, 4).map(function (b) { return ((b + 256) % 256).toString(16).padStart(2, '0'); }).join('');
 }
 
 // ---------- ตัวช่วย ----------

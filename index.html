@@ -18,6 +18,7 @@
       <div class="seg" id="viewSeg">
         <button data-view="day" class="on">รายวัน</button>
         <button data-view="week">รายสัปดาห์</button>
+        <button data-view="call">📞 โทรคอนเฟิร์มนัด</button>
       </div>
       <div class="datenav">
         <button id="prev" title="ก่อนหน้า">◀</button>
@@ -36,14 +37,15 @@
   <main>
     <h2 id="heading"></h2>
     <section class="cards" id="cards"></section>
-    <div class="legend">
+    <div class="legend" id="legend">
       <span><i class="lg free"></i>ว่าง</span>
       <span><i class="lg some"></i>มีนัดแล้ว ยังรับได้</span>
       <span><i class="lg full"></i>เต็ม</span>
       <span><i class="lg over"></i>เกินจำนวนที่รับได้</span>
       <span class="hint">กดที่ช่องเพื่อดูรายชื่อนัด</span>
     </div>
-    <div class="tablewrap"><table id="grid"></table></div>
+    <div class="tablewrap" id="gridwrap"><table id="grid"></table></div>
+    <div id="calllist" class="hidden"></div>
   </main>
 
   <div id="panel" class="panel hidden">
