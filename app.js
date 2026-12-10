@@ -234,11 +234,13 @@
     var items = dayData.items.filter(function (it) {
       return (state.brand === 'all' || String(it.b) === String(state.brand)) && (!state.branch || it.br === state.branch);
     });
-    var c = { all: items.length, wait: 0, done: 0, noshow: 0, moved: 0 };
+    var c = { all: items.length, wait: 0, done: 0, noshow: 0, moved: 0, cfok: 0, cfno: 0, cfnone: 0 };
     items.forEach(function (it) {
       if (it.s === DONE) c.done++; else if (it.s === NOSHOW) c.noshow++; else if (it.s === MOVED) c.moved++; else c.wait++;
+      if (it.cf === CF_OK) c.cfok++; else if (it.cf === CF_NOANS) c.cfno++; else c.cfnone++;
     });
-    $('cards').innerHTML = card('นัดทั้งหมด', c.all) + card('ยังไม่มีผล', c.wait) + card('เข้ารับบริการแล้ว', c.done) + card('ไม่มา', c.noshow) + card('เลื่อนนัด', c.moved);
+    $('cards').innerHTML = card('นัดทั้งหมด', c.all) + card('☎ Confirm นัดหมายแล้ว', c.cfok) + card('📵 ไม่รับสาย', c.cfno) + card('ยังไม่ได้โทร', c.cfnone) +
+      card('เข้ารับบริการแล้ว', c.done) + card('ไม่มา', c.noshow) + card('เลื่อนนัด', c.moved);
     if (!items.length) { $('calllist').innerHTML = '<p class="empty">ไม่มีนัดหมายในวันนี้</p>'; return; }
 
     var groups = {};
@@ -261,7 +263,8 @@
           '<td>' + esc(it.m || '-') + '<div class="sm">' + esc([it.vin, it.pl].filter(Boolean).join(' · ')) + '</div></td>' +
           '<td>' + esc(it.it || '-') + (it.mi ? '<div class="sm">ไมล์ ' + esc(it.mi) + '</div>' : '') + '</td>' +
           '<td class="nt">' + esc(it.nt || '') + '</td>' +
-          '<td><div class="acts"><button class="a-script" data-script="' + esc(it.ref) + '">📜 สคริปต์</button>' + btn(DONE, '✓ มาแล้ว', 'a-done') + btn(NOSHOW, '✗ ไม่มา', 'a-noshow') + btn(MOVED, '↻ เลื่อนนัด', 'a-moved') + '</div>' +
+          '<td>' + cfButtons(it) +
+          '<div class="acts"><button class="a-script" data-script="' + esc(it.ref) + '">📜 สคริปต์</button>' + btn(DONE, '✓ มาแล้ว', 'a-done') + btn(NOSHOW, '✗ ไม่มา', 'a-noshow') + btn(MOVED, '↻ เลื่อนนัด', 'a-moved') + '</div>' +
           '<div class="sm">' + esc(it.s || 'นัดแล้ว') + '</div></td></tr>';
       }).join('');
       return '<div class="branchbox"><h3><span>' + esc(br) + '</span><small>' + esc(brandName(list[0].b)) + ' · ' + list.length + ' นัด</small></h3>' +
@@ -306,7 +309,7 @@
       '<div class="script" style="--brand:' + br.color + '">' +
       '<div class="schead">Script Confirm นัดหมาย</div>' +
       lines.map(function (l) { return '<p>' + l + '</p>'; }).join('') + '</div>' +
-      '<div class="acts scacts">' +
+      '<div class="scacts">' + cfButtons(it) + '</div><div class="acts scacts">' +
       ['เข้าใช้บริการแล้ว|✓ มาแล้ว|a-done', 'ไม่มาตามนัด|✗ ไม่มา|a-noshow', 'เลื่อนนัด|↻ เลื่อนนัด|a-moved'].map(function (x) {
         var p = x.split('|');
         return '<button class="' + p[2] + (it.s === p[0] ? ' on' : '') + '" data-ref="' + esc(it.ref) + '" data-st="' + esc(p[0]) + '">' + p[1] + '</button>';
@@ -318,8 +321,46 @@
       $('scCaller').innerHTML = blank(v);
     };
     Array.prototype.forEach.call($('panelBody').querySelectorAll('.scacts button'), function (b) {
-      b.onclick = function () { $('panel').classList.add('hidden'); onCallAction(b.dataset.ref, b.dataset.st); };
+      b.onclick = function () {
+        $('panel').classList.add('hidden');
+        if (b.dataset.cfref) saveConfirm(it, b.dataset.cf); else onCallAction(b.dataset.ref, b.dataset.st);
+      };
     });
+  }
+
+  // ---------- ผลโทรคอนเฟิร์มก่อนเข้าใช้บริการ ----------
+  var CF_OK = 'Confirm นัดหมาย', CF_NOANS = 'ไม่รับสาย';
+  function cfButtons(it) {
+    var busy = saving['cf' + it.ref] ? ' disabled' : '';
+    var b = function (val, label, cls) {
+      return '<button class="' + cls + (it.cf === val ? ' on' : '') + '" data-cfref="' + esc(it.ref) + '" data-cf="' + esc(val) + '"' + busy + '>' + label + '</button>';
+    };
+    var info = it.cf ? '<span class="cfinfo">' + esc(it.cf) + (it.cfAt ? ' · ' + esc(it.cfAt) + ' น.' : '') + (it.cfBy ? ' · ' + esc(it.cfBy) : '') + '</span>' : '';
+    return '<div class="acts cfrow"><span class="cflabel">โทรคอนเฟิร์ม:</span>' + b(CF_OK, '☎ Confirm นัดหมาย', 'c-ok') + b(CF_NOANS, '📵 ไม่รับสาย', 'c-no') + info + '</div>';
+  }
+
+  function saveConfirm(it, val) {
+    var key = 'cf' + it.ref;
+    if (saving[key]) return;
+    var before = { cf: it.cf, cfBy: it.cfBy, cfAt: it.cfAt };
+    var result = it.cf === val ? '' : val; // กดซ้ำ = ล้างผล
+    var caller = localStorage.getItem(CALLER_STORE) || '';
+    saving[key] = true;
+    it.cf = result; it.cfBy = caller; it.cfAt = nowHM();
+    renderCall();
+    var done = function (ok, msg, at) {
+      delete saving[key];
+      if (!ok) { it.cf = before.cf; it.cfBy = before.cfBy; it.cfAt = before.cfAt; toast(msg || 'บันทึกไม่สำเร็จ', true); }
+      else { if (at) it.cfAt = at; toast(result ? 'บันทึกแล้ว: ' + (it.fn || it.n) + ' → ' + result : 'ล้างผลโทรคอนเฟิร์มแล้ว'); }
+      renderCall();
+    };
+    if (DEMO) { setTimeout(function () { done(true); }, 300); return; }
+    var q = '?key=' + encodeURIComponent(localStorage.getItem(KEY_STORE) || '') + '&action=confirm&ref=' + encodeURIComponent(it.ref) +
+      '&result=' + encodeURIComponent(result) + '&caller=' + encodeURIComponent(caller);
+    fetch(CFG.API_URL + q, { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { done(!!j.ok, j.error, j.at); })
+      .catch(function (e) { done(false, 'บันทึกไม่สำเร็จ (' + e.message + ')'); });
   }
 
   function findItem(ref) {
@@ -525,6 +566,8 @@
   $('onlyBusy').onchange = function () { set({ onlyBusy: this.checked }); };
   $('refreshBtn').onclick = function () { load(true); };
   $('calllist').addEventListener('click', function (e) {
+    var cfb = e.target.closest('button[data-cfref]');
+    if (cfb) { if (!cfb.disabled) { var ci = findItem(cfb.dataset.cfref); if (ci) saveConfirm(ci, cfb.dataset.cf); } return; }
     var sc = e.target.closest('button[data-script]');
     if (sc) { var it = findItem(sc.dataset.script); if (it) openScript(it); return; }
     var b = e.target.closest('.acts button');

@@ -47,6 +47,7 @@ function doGet(e) {
     const action = e.parameter.action || 'list';
     if (action === 'day') return json_(getDay_(e.parameter.date));
     if (action === 'set') return json_(setStatus_(e.parameter));
+    if (action === 'confirm') return json_(setConfirm_(e.parameter));
     return json_(publicView_(getData_()));
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
@@ -55,6 +56,8 @@ function doGet(e) {
 
 /** กดรันฟังก์ชันนี้ 1 ครั้งในหน้า Apps Script เพื่ออนุญาตสิทธิ์ และทดสอบว่าอ่านข้อมูลได้ */
 function testRun() {
+  const sh = confirmSheet_(true);
+  Logger.log('ไฟล์เก็บผลโทรคอนเฟิร์ม: %s', sh.getParent().getUrl());
   const data = buildData_();
   Logger.log('อ่านได้ทั้งหมด %s นัดหมาย (ช่วง %s ถึง %s)', data.items.length, data.from, data.to);
   data.sources.forEach(function (s) { Logger.log('%s: %s นัด จากชีต %s', s.brand, s.count, s.sheets.join(', ')); });
@@ -174,6 +177,14 @@ function buildData_() {
   });
 
   items.sort(function (a, b) { return (a.d + a.t).localeCompare(b.d + b.t); });
+
+  // ผลโทรคอนเฟิร์ม (เก็บในไฟล์ชีตแยก ไม่แตะชีตของ CS)
+  const cf = readConfirmLog_();
+  items.forEach(function (it) {
+    const c = cf[it.ref];
+    if (c) { it.cf = c.cf; it.cfBy = c.by; it.cfAt = c.at; }
+  });
+
   return {
     ok: true,
     builtAt: Date.now(),
@@ -188,7 +199,67 @@ function buildData_() {
 
 // สถานะที่ปุ่มในหน้าโทรคอนเฟิร์มเขียนลงชีตได้
 const ALLOWED_STATUS = ['นัดแล้ว-รอเข้าใช้บริการ', 'เข้าใช้บริการแล้ว', 'ไม่มาตามนัด', 'เลื่อนนัด'];
-const PRIVATE_FIELDS = ['fn', 'p', 'vin', 'pl', 'mi', 'nt', 'ref'];
+const PRIVATE_FIELDS = ['fn', 'p', 'vin', 'pl', 'mi', 'nt', 'ref', 'cf', 'cfBy', 'cfAt'];
+const CONFIRM_RESULTS = ['Confirm นัดหมาย', 'ไม่รับสาย'];
+const CONFIRM_HEADER = ['เวลาบันทึก', 'วันที่นัด', 'เวลานัด', 'แบรนด์', 'สาขา', 'ชื่อลูกค้า', 'เบอร์โทร', 'ผลโทรคอนเฟิร์ม', 'ผู้โทร', 'รหัสอ้างอิง'];
+
+/** ไฟล์ชีตสำหรับเก็บผลโทรคอนเฟิร์ม (สร้างให้อัตโนมัติครั้งแรก) */
+function confirmSheet_(create) {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('CONFIRM_SHEET_ID');
+  if (id) {
+    try { return SpreadsheetApp.openById(id).getSheets()[0]; } catch (e) { if (!create) return null; }
+  }
+  if (!create) return null;
+  const ss = SpreadsheetApp.create('ผลโทรคอนเฟิร์มนัด (ตารางนัดหมาย CS)');
+  const sh = ss.getSheets()[0];
+  sh.setName('บันทึกการโทร');
+  sh.appendRow(CONFIRM_HEADER);
+  sh.setFrozenRows(1);
+  props.setProperty('CONFIRM_SHEET_ID', ss.getId());
+  return sh;
+}
+
+/** อ่านผลโทรคอนเฟิร์มล่าสุดของแต่ละนัด */
+function readConfirmLog_() {
+  const out = {};
+  const sh = confirmSheet_(false);
+  if (!sh || sh.getLastRow() < 2) return out;
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, CONFIRM_HEADER.length).getValues();
+  rows.forEach(function (r) {
+    const ref = String(r[9] || '');
+    if (!ref) return;
+    const at = Object.prototype.toString.call(r[0]) === '[object Date]' ? Utilities.formatDate(r[0], TZ, 'HH:mm') : String(r[0]).slice(11, 16);
+    out[ref] = { cf: String(r[7] || ''), by: String(r[8] || ''), at: at };
+  });
+  return out;
+}
+
+/** บันทึกผลโทรคอนเฟิร์ม: Confirm นัดหมาย / ไม่รับสาย ('' = ล้างผล) */
+function setConfirm_(p) {
+  const result = p.result || '';
+  if (result && CONFIRM_RESULTS.indexOf(result) < 0) return { ok: false, error: 'ผลการโทรไม่ถูกต้อง' };
+  const ref = String(p.ref || '');
+  if (ref.split('|').length !== 4) return { ok: false, error: 'ข้อมูลอ้างอิงไม่ถูกต้อง' };
+  const caller = String(p.caller || '').slice(0, 40);
+
+  let it = null;
+  const data = readCache_(CacheService.getScriptCache());
+  if (data && data.items) it = data.items.filter(function (x) { return x.ref === ref; })[0] || null;
+  const now = new Date();
+  const sh = confirmSheet_(true);
+  sh.appendRow([
+    now, it ? it.d : '', it ? it.t : '', it ? (SOURCES[it.b] || {}).brand : '', it ? it.br : '',
+    it ? it.fn : '', it ? "'" + it.p : '', result || '(ล้างผล)', caller, ref,
+  ]);
+
+  const cache = CacheService.getScriptCache();
+  let recent = {};
+  try { recent = JSON.parse(cache.get('recentCf') || '{}'); } catch (e) { recent = {}; }
+  recent[ref] = { cf: result, by: caller, at: Utilities.formatDate(now, TZ, 'HH:mm'), ts: now.getTime() };
+  cache.put('recentCf', JSON.stringify(recent), 900);
+  return { ok: true, result: result, at: recent[ref].at };
+}
 
 /** ข้อมูลสำหรับหน้าตารางนัด: ตัดเบอร์โทรและข้อมูลส่วนตัวออก */
 function publicView_(data) {
@@ -271,13 +342,18 @@ function applyRecent_(data) {
   if (!data || !data.items) return data;
   let recent = {};
   try { recent = JSON.parse(CacheService.getScriptCache().get('recent') || '{}'); } catch (e) { return data; }
+  let recentCf = {};
+  try { recentCf = JSON.parse(CacheService.getScriptCache().get('recentCf') || '{}'); } catch (e) { recentCf = {}; }
   const limit = Date.now() - 15 * 60 * 1000;
   data.items.forEach(function (it) {
     const r = recent[it.ref];
-    if (!r || r.at < limit) return;
-    it.s = r.s;
-    if (r.d) it.d = r.d;
-    if (r.t) it.t = r.t;
+    if (r && r.at >= limit) {
+      it.s = r.s;
+      if (r.d) it.d = r.d;
+      if (r.t) it.t = r.t;
+    }
+    const c = recentCf[it.ref];
+    if (c && c.ts >= limit) { it.cf = c.cf; it.cfBy = c.by; it.cfAt = c.at; }
   });
   return data;
 }

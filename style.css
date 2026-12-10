@@ -127,3 +127,10 @@ table.call tr.moved td { background: #fffbeb; }
 .sccaller input { margin-left: 6px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .scacts { margin-top: 12px; }
 .scacts button { padding: 6px 12px; font-size: 14px; }
+
+/* ---------- ผลโทรคอนเฟิร์ม ---------- */
+.cfrow { align-items: center; margin-bottom: 5px; }
+.cflabel { font-size: 12px; color: var(--muted); }
+.acts button.c-ok.on { background: #2563eb; color: #fff; border-color: #2563eb; }
+.acts button.c-no.on { background: #dc2626; color: #fff; border-color: #dc2626; }
+.cfinfo { font-size: 12px; color: var(--muted); }
