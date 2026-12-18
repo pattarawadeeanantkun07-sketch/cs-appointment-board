@@ -56,6 +56,10 @@
   }
   function allBranches() {
     var set = {};
+    // สาขาทั้งหมดจากชีต Dropdown (แสดงแม้ยังไม่มีนัด)
+    ((data && data.branchList) || []).forEach(function (x) {
+      if (state.brand === 'all' || String(x.b) === String(state.brand)) set[x.br] = x.b;
+    });
     (data ? data.items : []).concat(state.view === 'call' && dayData ? dayData.items : []).forEach(function (it) {
       if (state.brand === 'all' || String(it.b) === String(state.brand)) set[it.br] = it.b;
     });
@@ -478,7 +482,7 @@
         }
         if (callDate) {
           dayData = j;
-          if (!data) data = { ok: true, updated: j.updated, from: j.from, to: j.to, brands: j.brands, items: [] };
+          if (!data) data = { ok: true, updated: j.updated, from: j.from, to: j.to, brands: j.brands, branchList: j.branchList, items: [] };
           data.updated = j.updated;
         } else data = j;
         lastFetchOk = Date.now();

@@ -34,6 +34,10 @@ const SKIP_SHEETS = ['All Data', 'Appointment', 'Dashboard', 'Dashboard.', 'Dash
 // สถานะที่ไม่ต้องแสดง (ไม่กินคิว)
 const SKIP_STATUS = ['ยกเลิก', 'เปลี่ยนถ่ายภายนอก', 'ไม่สะดวกเดินทาง'];
 
+// ชีตและหัวคอลัมน์ที่เก็บรายชื่อสาขาที่ถูกต้อง (บอร์ดแสดงเฉพาะสาขาในรายการนี้)
+const BRANCH_SHEET = 'Dropdown';
+const BRANCH_HEADER = 'สาขา';
+
 const TZ = 'Asia/Bangkok';
 
 // ===================== ส่วนทำงาน (ไม่ต้องแก้) =====================
@@ -60,7 +64,8 @@ function testRun() {
   Logger.log('ไฟล์เก็บผลโทรคอนเฟิร์ม: %s', sh.getParent().getUrl());
   const data = buildData_();
   Logger.log('อ่านได้ทั้งหมด %s นัดหมาย (ช่วง %s ถึง %s)', data.items.length, data.from, data.to);
-  data.sources.forEach(function (s) { Logger.log('%s: %s นัด จากชีต %s', s.brand, s.count, s.sheets.join(', ')); });
+  data.sources.forEach(function (s) { Logger.log('%s: %s นัด จากชีต %s', s.brand, s.count, s.sheets.join(', '));
+    Logger.log('%s: รายชื่อสาขาจากชีต %s = %s สาขา', s.brand, BRANCH_SHEET, s.branches || 'ไม่พบ (ไม่กรองสาขา)'); });
 }
 
 function getData_() {
@@ -96,11 +101,15 @@ function buildData_() {
   const items = [];
   const seen = {};
   const sources = [];
+  const branchList = []; // รายชื่อสาขาจากชีต Dropdown (ให้บอร์ดแสดงทุกสาขา แม้ยังไม่มีนัด)
 
   SOURCES.forEach(function (src, bIdx) {
     const info = { brand: src.brand, count: 0, sheets: [] };
     sources.push(info);
     const ss = SpreadsheetApp.openById(src.id);
+    const branches = branchList_(ss);
+    info.branches = branches ? Object.keys(branches).length : 0;
+    if (branches) Object.keys(branches).forEach(function (k) { branchList.push({ b: bIdx, br: branches[k] }); });
     ss.getSheets().forEach(function (sh) {
       const name = sh.getName();
       if (SKIP_SHEETS.indexOf(name) >= 0) return;
@@ -142,7 +151,9 @@ function buildData_() {
         const status = cStatus >= 0 ? clean_(r[cStatus]) : '';
         if (SKIP_STATUS.indexOf(status) >= 0) continue;
 
-        const branch = clean_(r[cBranch]) || clean_(r[0]);
+        // แสดงเฉพาะชื่อสาขาที่อยู่ในชีต Dropdown ค่าอื่น (เช่นชื่อคน) หรือช่องว่าง = ไม่ระบุสาขา
+        const rawBranch = clean_(r[cBranch]);
+        const branch = branches ? (branches[branchKey_(rawBranch)] || '') : rawBranch;
         const fullName = cName >= 0 ? clean_(r[cName]) : '';
         const time = parseTime_(r[cTime]);
         const dupKey = [bIdx, dKey, time, branch, fullName].join('|');
@@ -193,6 +204,7 @@ function buildData_() {
     to: toKey,
     brands: SOURCES.map(function (s) { return s.brand; }),
     sources: sources,
+    branchList: branchList,
     items: items,
   };
 }
@@ -281,6 +293,7 @@ function getDay_(date) {
   if (!data.ok) return data;
   return {
     ok: true, updated: data.updated, from: data.from, to: data.to, brands: data.brands, date: date,
+    branchList: data.branchList || [],
     items: data.items.filter(function (it) { return it.d === date; }),
   };
 }
@@ -367,6 +380,30 @@ function hash_(text) {
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * อ่านรายชื่อสาขาจากชีต "Dropdown" (คอลัมน์ที่หัวตารางเขียนว่า "สาขา")
+ * คืนค่า { ชื่อแบบไม่มีช่องว่าง: ชื่อสาขาตามที่เขียนในชีต } หรือ null ถ้าไม่มีชีต/ไม่มีรายการ
+ * (กรณี null บอร์ดจะแสดงค่าในคอลัมน์สาขาตามที่กรอก ไม่กรอง)
+ */
+function branchList_(ss) {
+  const sh = ss.getSheetByName(BRANCH_SHEET);
+  if (!sh || sh.getLastRow() < 2) return null;
+  const lastCol = sh.getLastColumn();
+  const header = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(function (h) { return branchKey_(h); });
+  const c = header.indexOf(branchKey_(BRANCH_HEADER));
+  if (c < 0) return null;
+  const list = {};
+  sh.getRange(2, c + 1, sh.getLastRow() - 1, 1).getDisplayValues().forEach(function (row) {
+    const name = clean_(row[0]);
+    if (name) list[branchKey_(name)] = name;
+  });
+  return Object.keys(list).length ? list : null;
+}
+
+function branchKey_(v) {
+  return String(v || '').replace(/\s+/g, '');
 }
 
 function clean_(v) {
