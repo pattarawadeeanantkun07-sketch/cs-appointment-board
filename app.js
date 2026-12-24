@@ -730,11 +730,15 @@
   // มีเว็บเวอร์ชันใหม่แล้วให้หน้าที่เปิดค้างไว้โหลดใหม่เอง (ไม่โหลดระหว่างเปิดป๊อปอัปหรือกำลังบันทึก)
   function appVersion(html) { var m = /app\.js\?v=(\w+)/.exec(html); return m ? m[1] : ''; }
   var myVersion = appVersion(document.documentElement.innerHTML);
+  var seenVersion = '', seenAt = 0;
   function checkVersion() {
     if (document.hidden || !/^https?:/.test(location.protocol)) return;
     fetch(location.pathname, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       var v = appVersion(t);
       if (!v || v === myVersion || sessionStorage.getItem('csboard.reloaded') === v) return;
+      // รอให้เห็นเวอร์ชันใหม่ครบ 1 นาทีก่อน กันได้ app.js ตัวเก่าตอน GitHub ยังอัปไฟล์ไม่ครบ
+      if (v !== seenVersion) { seenVersion = v; seenAt = Date.now(); return; }
+      if (Date.now() - seenAt < 55000) return;
       if (Object.keys(saving).length || !$('panel').classList.contains('hidden') || !$('gate').classList.contains('hidden')) return;
       sessionStorage.setItem('csboard.reloaded', v); // โหลดใหม่ครั้งเดียวต่อเวอร์ชัน กันวนซ้ำ
       location.reload();
