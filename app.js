@@ -727,6 +727,22 @@
   load(true);
   setInterval(function () { if (!document.hidden) load(false); }, (CFG.REFRESH_SECONDS || 20) * 1000);
   setInterval(tickStatus, 1000);
+  // มีเว็บเวอร์ชันใหม่แล้วให้หน้าที่เปิดค้างไว้โหลดใหม่เอง (ไม่โหลดระหว่างเปิดป๊อปอัปหรือกำลังบันทึก)
+  function appVersion(html) { var m = /app\.js\?v=(\w+)/.exec(html); return m ? m[1] : ''; }
+  var myVersion = appVersion(document.documentElement.innerHTML);
+  function checkVersion() {
+    if (document.hidden || !/^https?:/.test(location.protocol)) return;
+    fetch(location.pathname, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      var v = appVersion(t);
+      if (!v || v === myVersion || sessionStorage.getItem('csboard.reloaded') === v) return;
+      if (Object.keys(saving).length || !$('panel').classList.contains('hidden') || !$('gate').classList.contains('hidden')) return;
+      sessionStorage.setItem('csboard.reloaded', v); // โหลดใหม่ครั้งเดียวต่อเวอร์ชัน กันวนซ้ำ
+      location.reload();
+    }).catch(function () { /* ลองใหม่รอบหน้า */ });
+  }
+  setInterval(checkVersion, 60000);
+  document.addEventListener('visibilitychange', checkVersion);
+
   // ขึ้นวันใหม่แล้วให้ "วันนี้" เลื่อนตาม ถ้ากำลังดูวันนี้อยู่
   var lastToday = todayKey();
   setInterval(function () { var t = todayKey(); if (t !== lastToday) { if (state.date === lastToday) set({ date: t }); lastToday = t; } }, 60000);
