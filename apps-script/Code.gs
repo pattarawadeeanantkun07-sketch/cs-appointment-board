@@ -21,6 +21,10 @@ const SOURCES = [
   { brand: 'Santormotor', id: 'ใส่-ID-ไฟล์-Santormotor' },
 ];
 
+// ไฟล์ KPI ที่มีผล มา / ไม่มา ของแต่ละนัด (อ่านอย่างเดียว จับคู่ด้วยเบอร์โทร + วันที่นัด)
+const OUTCOME_ID = 'ใส่-ID-ไฟล์-KPI';
+const OUTCOME_SHEET = 'All Data';
+
 // ช่วงข้อมูลที่ส่งให้หน้าเว็บ นับเป็นเดือนเต็ม (มุมมองรายเดือนต้องมีข้อมูลครบเดือน)
 const MONTHS_BACK = 1;  // เดือนก่อนหน้ากี่เดือน
 const MONTHS_AHEAD = 2; // เดือนถัดไปกี่เดือน
@@ -64,6 +68,7 @@ function testRun() {
   Logger.log('ไฟล์เก็บผลโทรคอนเฟิร์ม: %s', sh.getParent().getUrl());
   const data = buildData_();
   Logger.log('อ่านได้ทั้งหมด %s นัดหมาย (ช่วง %s ถึง %s)', data.items.length, data.from, data.to);
+  Logger.log('ผลมา/ไม่มา จากไฟล์ KPI: %s', JSON.stringify(data.outcome));
   data.sources.forEach(function (s) { Logger.log('%s: %s นัด จากชีต %s', s.brand, s.count, s.sheets.join(', '));
     Logger.log('%s: รายชื่อสาขาจากชีต %s = %s สาขา', s.brand, BRANCH_SHEET, s.branches || 'ไม่พบ (ไม่กรองสาขา)'); });
 }
@@ -187,6 +192,8 @@ function buildData_() {
 
   items.sort(function (a, b) { return (a.d + a.t).localeCompare(b.d + b.t); });
 
+  const outcome = applyOutcome_(items, fromKey, toKey);
+
   // ผลโทรคอนเฟิร์ม (เก็บในไฟล์ชีตแยก ไม่แตะชีตของ CS)
   const cf = readConfirmLog_();
   items.forEach(function (it) {
@@ -203,8 +210,63 @@ function buildData_() {
     brands: SOURCES.map(function (s) { return s.brand; }),
     sources: sources,
     branchList: branchList,
+    outcome: outcome,
     items: items,
   };
+}
+
+/**
+ * ใส่ผล มา / ไม่มา จากชีต All Data ให้แต่ละนัด (it.o)
+ * จับคู่ด้วยเบอร์โทร + วันที่นัด ถ้าไม่เจอใช้ชื่อ + วันที่นัด ถ้าอ่านชีตไม่ได้ บอร์ดยังทำงานต่อโดยใช้สถานะเดิม
+ */
+function applyOutcome_(items, fromKey, toKey) {
+  try {
+    const sh = SpreadsheetApp.openById(OUTCOME_ID).getSheetByName(OUTCOME_SHEET);
+    if (!sh) throw new Error('ไม่พบชีต ' + OUTCOME_SHEET);
+    const values = sh.getDataRange().getValues();
+    const header = values[0].map(function (h) { return branchKey_(h); });
+    const cDate = header.indexOf('วันที่นัดหมาย');
+    const cName = header.indexOf('ชื่อ-สกุลลูกค้า');
+    const cPhone = header.indexOf('เบอร์โทร');
+    const cStatus = header.indexOf('Status');
+    if (cDate < 0 || cName < 0 || cPhone < 0 || cStatus < 0) throw new Error('หัวคอลัมน์ในชีต ' + OUTCOME_SHEET + ' เปลี่ยนไป');
+
+    const found = {};
+    // นัดเดียวกันลงไว้หลายแถว: ถ้ามีแถวไหนเป็น "มา" ให้ถือว่ามา
+    const put = function (k, s) { if (found[k] !== 'มา') found[k] = s; };
+    for (let i = 1; i < values.length; i++) {
+      const r = values[i];
+      const s = clean_(r[cStatus]);
+      if (s !== 'มา' && s !== 'ไม่มา') continue;
+      const d = parseDate_(r[cDate]);
+      if (!d || d < fromKey || d > toKey) continue;
+      phones_(r[cPhone]).forEach(function (p) { put(d + '|' + p, s); });
+      const n = nameKey_(r[cName]);
+      if (n) put(d + '|' + n, s);
+    }
+
+    let matched = 0;
+    items.forEach(function (it) {
+      const keys = phones_(it.p).concat(nameKey_(it.fn) || []);
+      for (let i = 0; i < keys.length; i++) {
+        const s = found[it.d + '|' + keys[i]];
+        if (s) { it.o = s; matched++; return; }
+      }
+    });
+    return { ok: true, matched: matched };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+}
+
+/** เบอร์โทรทุกเบอร์ในช่อง เหลือ 9 หลักท้าย (กันเลข 0 นำหน้าหาย) */
+function phones_(v) {
+  const m = String(v || '').replace(/[-\s.]/g, '').match(/\d{9,10}/g) || [];
+  return m.map(function (p) { return p.slice(-9); });
+}
+
+function nameKey_(v) {
+  return branchKey_(v).replace(/^(คุณ|นาย|นางสาว|นาง|น\.ส\.)/, '');
 }
 
 // สถานะที่ปุ่มในหน้าโทรคอนเฟิร์มเขียนลงชีตได้

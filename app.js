@@ -33,6 +33,9 @@
 
   // ---------- การนับ ----------
   function category(it) {
+    // it.o = ผลจากชีต All Data ของไฟล์ KPI (มา / ไม่มา) ใช้ก่อนสถานะในชีต CS
+    if (it.o === 'มา') return 'done';
+    if (it.o === 'ไม่มา') return 'noshow';
     if (it.s === 'เข้าใช้บริการแล้ว') return 'done';
     if (it.s === 'ไม่มาตามนัด') return 'noshow';
     if (it.s === 'ยังไม่ได้นัด') return 'pending';
@@ -303,6 +306,7 @@
 
   function renderSummary() {
     var r = periodRange(), tk = todayKey();
+    $('outcomeErr').textContent = data.outcome && !data.outcome.ok ? ' · ตอนนี้อ่านชีต All Data ไม่ได้ จึงใช้สถานะจากชีต CS ไปก่อน' : '';
     var blank = function () { return { all: 0, wait: 0, late: 0, done: 0, noshow: 0, moved: 0, pending: 0 }; };
     var per = {}, sum = blank();
     brandItems().forEach(function (it) {
