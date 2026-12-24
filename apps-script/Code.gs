@@ -21,9 +21,9 @@ const SOURCES = [
   { brand: 'Santormotor', id: 'ใส่-ID-ไฟล์-Santormotor' },
 ];
 
-// ช่วงวันที่ที่ส่งให้หน้าเว็บ (นับจากวันนี้)
-const DAYS_BACK = 14;
-const DAYS_AHEAD = 60;
+// ช่วงข้อมูลที่ส่งให้หน้าเว็บ นับเป็นเดือนเต็ม (มุมมองรายเดือนต้องมีข้อมูลครบเดือน)
+const MONTHS_BACK = 1;  // เดือนก่อนหน้ากี่เดือน
+const MONTHS_AHEAD = 2; // เดือนถัดไปกี่เดือน
 
 // ข้อมูลเก่าได้ไม่เกินกี่วินาที ก่อนจะอ่านชีตใหม่
 const CACHE_SECONDS = 45;
@@ -92,11 +92,9 @@ function loadData_() {
 }
 
 function buildData_() {
-  const today = new Date();
-  const from = addDays_(today, -DAYS_BACK);
-  const to = addDays_(today, DAYS_AHEAD);
-  const fromKey = fmtDate_(from);
-  const toKey = fmtDate_(to);
+  const ym = fmtDate_(new Date()).split('-');
+  const fromKey = monthKey_(+ym[0], +ym[1] - MONTHS_BACK) + '-01';
+  const toKey = monthEndKey_(monthKey_(+ym[0], +ym[1] + MONTHS_AHEAD));
 
   const items = [];
   const seen = {};
@@ -411,10 +409,16 @@ function clean_(v) {
   return String(v).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
 }
 
-function addDays_(d, n) {
-  const x = new Date(d.getTime());
-  x.setDate(x.getDate() + n);
-  return x;
+/** 'yyyy-MM' โดย m เกิน 12 หรือน้อยกว่า 1 ได้ (ข้ามปีให้เอง) */
+function monthKey_(y, m) {
+  const n = y * 12 + (m - 1);
+  return Math.floor(n / 12) + '-' + pad_(n % 12 + 1);
+}
+
+/** 'yyyy-MM' -> วันสุดท้ายของเดือน 'yyyy-MM-dd' */
+function monthEndKey_(key) {
+  const p = key.split('-');
+  return key + '-' + pad_(new Date(Date.UTC(+p[0], +p[1], 0)).getUTCDate());
 }
 
 function fmtDate_(d) {

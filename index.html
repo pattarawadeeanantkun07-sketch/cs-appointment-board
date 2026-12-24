@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>ตารางนัดหมาย CS</title>
-  <link rel="stylesheet" href="style.css?v=202612100934">
+  <link rel="stylesheet" href="style.css?v=202612240730">
 </head>
 <body>
   <header class="topbar">
@@ -18,7 +18,14 @@
       <div class="seg" id="viewSeg">
         <button data-view="day" class="on">รายวัน</button>
         <button data-view="week">รายสัปดาห์</button>
+        <button data-view="month">รายเดือน</button>
+        <button data-view="summary">📊 สรุปรายสาขา</button>
         <button data-view="call">📞 โทรคอนเฟิร์มนัด</button>
+      </div>
+      <div class="seg hidden" id="periodSeg">
+        <button data-period="day">วัน</button>
+        <button data-period="week">สัปดาห์</button>
+        <button data-period="month">เดือน</button>
       </div>
       <div class="datenav">
         <button id="prev" title="ก่อนหน้า">◀</button>
@@ -44,6 +51,8 @@
       <span><i class="lg over"></i>เกินจำนวนที่รับได้</span>
       <span class="hint">กดที่ช่องเพื่อดูรายชื่อนัด</span>
     </div>
+    <p class="note hidden" id="monthNote">ตัวเลขใหญ่คือจำนวนนัดของวันนั้น (ไม่นับลูกค้าที่ไม่มา) สียิ่งเข้มแปลว่านัดยิ่งเยอะ · กดที่วันเพื่อดูคิวรายชั่วโมง</p>
+    <p class="note hidden" id="sumNote">"นัดทั้งหมด" รวมลูกค้าที่ไม่มาด้วย แต่ไม่รวมนัดที่ยกเลิก · กดที่สาขาเพื่อดูตารางของสาขานั้น</p>
     <div class="tablewrap" id="gridwrap"><table id="grid"></table></div>
     <div id="calllist" class="hidden"></div>
   </main>
@@ -65,7 +74,7 @@
     </div>
   </div>
 
-  <script src="config.js?v=202612100934"></script>
-  <script src="app.js?v=202612100934"></script>
+  <script src="config.js?v=202612240730"></script>
+  <script src="app.js?v=202612240730"></script>
 </body>
 </html>

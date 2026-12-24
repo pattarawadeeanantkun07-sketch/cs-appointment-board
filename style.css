@@ -134,3 +134,30 @@ table.call tr.moved td { background: #fffbeb; }
 .acts button.c-ok.on { background: #2563eb; color: #fff; border-color: #2563eb; }
 .acts button.c-no.on { background: #dc2626; color: #fff; border-color: #dc2626; }
 .cfinfo { font-size: 12px; color: var(--muted); }
+
+/* ---------- รายเดือน ---------- */
+.note { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+#grid[data-mode="month"] { table-layout: fixed; min-width: 760px; }
+#grid[data-mode="month"] th:last-child { width: 64px; }
+#grid[data-mode="month"] tbody td { height: 92px; vertical-align: top; padding: 6px 8px; }
+#grid[data-mode="month"] td small { display: block; font-weight: 400; font-size: 12px; line-height: 1.45; }
+#grid[data-mode="month"] td.wsum { vertical-align: middle; background: #f9fafb; }
+.dnum { display: block; text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); }
+.dn { display: block; font-size: 22px; line-height: 1.2; }
+td.out { background: #f9fafb; }
+td.nodata { background: #f3f4f6; color: #6b7280; }
+td.h0 .dn { color: #9ca3af; font-weight: 400; }
+td.h1 { background: #eff6ff; } td.h2 { background: #dbeafe; } td.h3 { background: #bfdbfe; } td.h4 { background: #93c5fd; }
+td.h3 .dnum, td.h4 .dnum { color: var(--ink); }
+td.cell .fl { color: #991b1b; font-weight: 600; }
+td.istoday { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* ---------- สรุปรายสาขา ---------- */
+tr.sumrow { cursor: pointer; }
+tr.sumrow:hover td { background: #f0f6ff; }
+.bar { display: block; height: 4px; border-radius: 2px; background: var(--accent); margin-top: 4px; }
+td.tot { font-size: 17px; }
+td.s-done { color: var(--free-ink); font-weight: 600; }
+td.s-noshow { color: var(--full-ink); font-weight: 600; }
+td.s-late { color: var(--some-ink); font-weight: 600; }
+td.zero { color: #9ca3af; font-weight: 400; }
